@@ -62,10 +62,7 @@ const scoreColor = (score: number): string => {
 };
 
 const severityColor = (severity: string): string => {
-  if (severity === 'critical') {
-    return '#ef4444';
-  }
-  return '#eab308';
+  return severity === 'critical' ? '#ef4444' : '#eab308';
 };
 
 const cacheColor = (hitRate: number): string => {

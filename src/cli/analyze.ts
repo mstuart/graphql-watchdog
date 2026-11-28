@@ -22,7 +22,6 @@ export const createAnalyzeCommand = (): Command => {
         const schemaSource = readFileSync(options.schema, 'utf-8');
         const schema = buildSchema(schemaSource);
 
-        // eslint-disable-next-line @typescript-eslint/no-use-before-define -- File discovery is kept below the command definition.
         const files = findFiles(options.operations);
 
         if (files.length === 0) {
@@ -47,11 +46,11 @@ export const createAnalyzeCommand = (): Command => {
           }
 
           console.log(`\n--- ${file} ---`);
-          if (options.format === 'json') {
-            console.log(formatCostAsJson(breakdown));
-          } else {
-            console.log(formatCostBreakdown(breakdown));
-          }
+          console.log(
+            options.format === 'json'
+              ? formatCostAsJson(breakdown)
+              : formatCostBreakdown(breakdown),
+          );
         }
 
         if (hasExceeded) {

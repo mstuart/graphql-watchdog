@@ -34,10 +34,8 @@ const percentile = (sorted: number[], p: number): number => {
 };
 
 const hasGraphqlErrors = (payload: unknown): boolean => {
-  if (typeof payload !== 'object' || payload === null || !('errors' in payload)) {
-    return false;
-  }
-  return Array.isArray(payload.errors) && payload.errors.length > 0;
+  const hasErrorsField = typeof payload === 'object' && payload !== null && 'errors' in payload;
+  return hasErrorsField && Array.isArray(payload.errors) && payload.errors.length > 0;
 };
 
 export const benchmarkOperation = async (
@@ -47,7 +45,6 @@ export const benchmarkOperation = async (
   const latencies: number[] = [];
 
   for (let index = 0; index < iterations; index += 1) {
-    // eslint-disable-next-line compat/compat -- This package targets Node.js 22.
     const start = performance.now();
     // eslint-disable-next-line no-await-in-loop -- Sequential requests are required for latency measurement.
     const response = await fetchFunction(endpoint, {
@@ -68,7 +65,7 @@ export const benchmarkOperation = async (
     if (hasGraphqlErrors(payload)) {
       throw new Error(`${operationName} iteration ${index + 1} returned GraphQL errors`);
     }
-    // eslint-disable-next-line compat/compat -- This package targets Node.js 22.
+
     latencies.push(performance.now() - start);
   }
 
@@ -100,7 +97,6 @@ export const createBenchmarkCommand = (): Command => {
       .action(async (options) => {
         // eslint-disable-next-line unicorn/try-complexity -- The CLI boundary reports all command failures consistently.
         try {
-          // eslint-disable-next-line @typescript-eslint/no-use-before-define -- File discovery is kept below the command definition.
           const files = findOperationFiles(options.operations);
 
           if (files.length === 0) {
@@ -113,7 +109,7 @@ export const createBenchmarkCommand = (): Command => {
 
           for (const file of files) {
             const source = readFileSync(file, 'utf-8');
-            // eslint-disable-next-line @typescript-eslint/no-use-before-define -- Operation parsing is kept below the command definition.
+
             const operationName = extractOperationName(source) ?? file;
 
             console.log(`Benchmarking: ${operationName} (${iterations} iterations)`);
@@ -161,24 +157,25 @@ export const createBenchmarkCommand = (): Command => {
                 (b) => b.operationName === result.operationName,
               );
 
-              if (baselineResult) {
-                const regressionPercent =
-                  ((result.p95 - baselineResult.p95) / baselineResult.p95) * 100;
+              if (!baselineResult) {
+                continue;
+              }
+              const regressionPercent =
+                ((result.p95 - baselineResult.p95) / baselineResult.p95) * 100;
 
-                if (regressionPercent > threshold) {
-                  hasRegression = true;
-                  console.log(
-                    `  REGRESSION: ${result.operationName} p95 regressed by ${regressionPercent.toFixed(1)}% (${baselineResult.p95.toFixed(2)}ms -> ${result.p95.toFixed(2)}ms)`,
-                  );
-                } else if (regressionPercent < -5) {
-                  console.log(
-                    `  IMPROVED: ${result.operationName} p95 improved by ${Math.abs(regressionPercent).toFixed(1)}%`,
-                  );
-                } else {
-                  console.log(
-                    `  OK: ${result.operationName} p95 within threshold (${regressionPercent.toFixed(1)}%)`,
-                  );
-                }
+              if (regressionPercent > threshold) {
+                hasRegression = true;
+                console.log(
+                  `  REGRESSION: ${result.operationName} p95 regressed by ${regressionPercent.toFixed(1)}% (${baselineResult.p95.toFixed(2)}ms -> ${result.p95.toFixed(2)}ms)`,
+                );
+              } else if (regressionPercent < -5) {
+                console.log(
+                  `  IMPROVED: ${result.operationName} p95 improved by ${Math.abs(regressionPercent).toFixed(1)}%`,
+                );
+              } else {
+                console.log(
+                  `  OK: ${result.operationName} p95 within threshold (${regressionPercent.toFixed(1)}%)`,
+                );
               }
             }
 
@@ -196,7 +193,7 @@ export const createBenchmarkCommand = (): Command => {
 };
 
 const extractOperationName = (source: string): string | null => {
-  const match = source.match(/(?:query|mutation|subscription)\s+(?<operationName>\w+)/u);
+  const match = /(?:query|mutation|subscription)\s+(?<operationName>\w+)/u.exec(source);
   return match?.groups?.operationName ?? null;
 };
 

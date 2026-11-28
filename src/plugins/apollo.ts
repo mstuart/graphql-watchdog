@@ -25,7 +25,6 @@ const createFieldCompletion =
     fieldStartTime: number,
   ): (() => void) =>
   () => {
-    // eslint-disable-next-line compat/compat -- This package targets Node.js 22.
     const duration = performance.now() - fieldStartTime;
     instrumenter.recordCall({
       batchKey: `${info.parentType.name}.${info.fieldName}`,
@@ -48,28 +47,25 @@ export const watchdogApolloPlugin = (config?: WatchdogApolloPluginOptions) => {
       return {
         executionDidStart: async () => ({
           willResolveField: ({ info }: { info: ApolloFieldInfo }) => {
-            // eslint-disable-next-line compat/compat -- This package targets Node.js 22.
             const fieldStartTime = performance.now();
             return createFieldCompletion(instrumenter, info, fieldStartTime);
           },
         }),
 
         async willSendResponse() {
-          const calls = instrumenter.getCalls();
+          if (config?.enableDetector === false) {
+            return;
+          }
+          const n1Detections = analyzeForN1(instrumenter.getCalls());
 
-          // Analyze for N+1
-          if (config?.enableDetector !== false) {
-            const n1Detections = analyzeForN1(calls);
-
-            if (n1Detections.length > 0) {
-              if (config?.onDetection) {
-                config.onDetection(n1Detections);
-              } else {
-                for (const detection of n1Detections) {
-                  console.warn(
-                    `[graphql-watchdog] N+1 detected: ${detection.field} (${detection.callCount} calls)`,
-                  );
-                }
+          if (n1Detections.length > 0) {
+            if (config?.onDetection) {
+              config.onDetection(n1Detections);
+            } else {
+              for (const detection of n1Detections) {
+                console.warn(
+                  `[graphql-watchdog] N+1 detected: ${detection.field} (${detection.callCount} calls)`,
+                );
               }
             }
           }

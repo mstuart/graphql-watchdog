@@ -38,7 +38,6 @@ export const analyzeCost = (
   schema: GraphQLSchema,
   config: CostConfig = {},
   variables?: Record<string, unknown>,
-  // eslint-disable-next-line @typescript-eslint/max-params -- Cost analysis accepts the established public API arguments.
 ): CostBreakdown => {
   const defaultFieldCost = config.defaultFieldCost ?? 1;
   const defaultListMultiplier = config.defaultListMultiplier ?? 10;

@@ -9,10 +9,7 @@ import {
 import type { DocumentNode, GraphQLSchema, GraphQLOutputType } from 'graphql';
 
 const unwrapType = (type: GraphQLOutputType): GraphQLOutputType => {
-  if (isNonNullType(type) || isListType(type)) {
-    return unwrapType(type.ofType);
-  }
-  return type;
+  return isNonNullType(type) || isListType(type) ? unwrapType(type.ofType) : type;
 };
 
 export const getMutationTypes = (document: DocumentNode, schema: GraphQLSchema): string[] => {
@@ -25,21 +22,18 @@ export const getMutationTypes = (document: DocumentNode, schema: GraphQLSchema):
       // eslint-disable-next-line sonarjs/function-name -- GraphQL visitor keys use AST node names.
       Field: () => {
         const fieldDefinition = typeInfo.getFieldDef();
-        if (fieldDefinition) {
-          const returnType = unwrapType(fieldDefinition.type);
-          if (isObjectType(returnType)) {
-            typeNames.add(returnType.name);
-          }
+        if (!fieldDefinition) {
+          return;
+        }
+        const returnType = unwrapType(fieldDefinition.type);
+        if (isObjectType(returnType)) {
+          typeNames.add(returnType.name);
         }
       },
       // eslint-disable-next-line sonarjs/function-name -- GraphQL visitor keys use AST node names.
       OperationDefinition: (node) => {
-        if (node.operation !== 'mutation') {
-          // Skip non-mutation operations
-          return false;
-        }
-        // eslint-disable-next-line unicorn/no-useless-undefined -- GraphQL uses undefined to continue visitor traversal.
-        return undefined;
+        // Returning false skips non-mutation operations.
+        return node.operation === 'mutation' ? undefined : false;
       },
     }),
   );

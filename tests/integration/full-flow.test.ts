@@ -8,8 +8,6 @@ import { normalizeResponse } from '../../src/cache/normalizer.js';
 import { getMutationTypes } from '../../src/cache/invalidator.js';
 import type { CostConfig } from '../../src/types/index.js';
 
-type InstrumentedResolver = (...parameters: unknown[]) => Promise<unknown>;
-
 // Build a realistic schema with N+1-prone relationships
 const schema = buildSchema(`
   type Query {
@@ -44,6 +42,8 @@ const schema = buildSchema(`
 `);
 
 describe('Integration: Full Flow', () => {
+  type InstrumentedResolver = (...parameters: unknown[]) => Promise<unknown>;
+
   it('should detect N+1 in a realistic resolver scenario', async () => {
     const instrumenter = new ResolverInstrumenter();
 

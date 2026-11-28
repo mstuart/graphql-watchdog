@@ -2,8 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { DynamicCostTracker } from '../src/cost/dynamic.js';
 import { ResolverInstrumenter } from '../src/detector/instrumenter.js';
 
-type InstrumentedResolver = (...parameters: unknown[]) => Promise<unknown>;
-
 describe('DynamicCostTracker', () => {
   describe('recordTiming', () => {
     it('should record timing for a single call', () => {
@@ -195,6 +193,7 @@ describe('DynamicCostTracker', () => {
   });
 
   describe('integration with ResolverInstrumenter', () => {
+    type InstrumentedResolver = (...parameters: unknown[]) => Promise<unknown>;
     it('should automatically feed timing data when costTracker is provided', async () => {
       const tracker = new DynamicCostTracker();
       const instrumenter = new ResolverInstrumenter({ costTracker: tracker });

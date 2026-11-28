@@ -264,10 +264,12 @@ export class ResponseCache {
       void runInBackground(this.backend.delMany(keysToDelete));
       for (const key of keysToDelete) {
         const entities = this.backendEntities.get(key);
-        if (entities) {
-          removeFromTypeIndex(this.typeIndex, key, entities);
-          this.backendEntities.delete(key);
+        if (!entities) {
+          continue;
         }
+
+        removeFromTypeIndex(this.typeIndex, key, entities);
+        this.backendEntities.delete(key);
       }
       return count;
     }
@@ -295,25 +297,26 @@ export class ResponseCache {
 
     for (const key of keys) {
       const entities = this.backend ? this.backendEntities.get(key) : this.cache.get(key)?.entities;
-      if (entities) {
-        const hasEntity = entities.some(
-          (entity) => entity.__typename === typename && entity.id === id,
-        );
-        if (hasEntity) {
-          keysToDelete.push(key);
-          count += 1;
-        }
+      const hasEntity = entities?.some(
+        (entity) => entity.__typename === typename && entity.id === id,
+      );
+      if (!hasEntity) {
+        continue;
       }
+      keysToDelete.push(key);
+      count += 1;
     }
 
     if (this.backend && keysToDelete.length > 0) {
       void runInBackground(this.backend.delMany(keysToDelete));
       for (const key of keysToDelete) {
         const entities = this.backendEntities.get(key);
-        if (entities) {
-          removeFromTypeIndex(this.typeIndex, key, entities);
-          this.backendEntities.delete(key);
+        if (!entities) {
+          continue;
         }
+
+        removeFromTypeIndex(this.typeIndex, key, entities);
+        this.backendEntities.delete(key);
       }
       return count;
     }
