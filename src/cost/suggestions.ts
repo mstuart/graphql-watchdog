@@ -38,10 +38,7 @@ const isListLikeType = (type: GraphQLOutputType): boolean => {
 };
 
 const unwrapType = (type: GraphQLOutputType): GraphQLOutputType => {
-  if (isNonNullType(type) || isListType(type)) {
-    return unwrapType(type.ofType);
-  }
-  return type;
+  return isNonNullType(type) || isListType(type) ? unwrapType(type.ofType) : type;
 };
 
 const getMaxDepth = (node: DocumentNode): number => {
@@ -79,19 +76,20 @@ const getSelectionFingerprints = (document: DocumentNode): SelectionFingerprint[
       enter(node) {
         pathStack.push(node.name.value);
 
-        if (node.selectionSet && node.selectionSet.selections.length > 0) {
-          const selectedFieldNames = node.selectionSet.selections
-            .filter((s) => s.kind === Kind.FIELD)
-            .map((s) => (s as { name: { value: string } }).name.value);
-          selectedFieldNames.sort((left, right) => left.localeCompare(right));
-          const fieldNames = selectedFieldNames.join(',');
+        if (!node.selectionSet || node.selectionSet.selections.length === 0) {
+          return;
+        }
+        const selectedFieldNames = node.selectionSet.selections
+          .filter((s) => s.kind === Kind.FIELD)
+          .map((s) => (s as { name: { value: string } }).name.value);
+        selectedFieldNames.sort((left, right) => left.localeCompare(right));
+        const fieldNames = selectedFieldNames.join(',');
 
-          if (fieldNames) {
-            fingerprints.push({
-              fieldNames,
-              path: pathStack.join('.'),
-            });
-          }
+        if (fieldNames) {
+          fingerprints.push({
+            fieldNames,
+            path: pathStack.join('.'),
+          });
         }
       },
       leave() {
@@ -108,7 +106,6 @@ export const suggestOptimizations = (
   document: DocumentNode,
   schema: GraphQLSchema,
   config?: CostConfig,
-  // eslint-disable-next-line @typescript-eslint/max-params -- Optimization suggestions accept the established public API arguments.
 ): OptimizationSuggestion[] => {
   const suggestions: OptimizationSuggestion[] = [];
   const defaultListMultiplier = config?.defaultListMultiplier ?? 10;
@@ -121,38 +118,31 @@ export const suggestOptimizations = (
       // eslint-disable-next-line sonarjs/function-name -- GraphQL visitor keys use AST node names.
       Field: (node) => {
         const fieldDefinition = typeInfo.getFieldDef();
-        if (!fieldDefinition) {
+        if (!fieldDefinition || !isListLikeType(fieldDefinition.type)) {
+          return;
+        }
+        const hasPaginationArgument = node.arguments?.some((argument) =>
+          ['first', 'limit', 'last', 'take'].includes(argument.name.value),
+        );
+
+        if (hasPaginationArgument) {
           return;
         }
 
-        if (isListLikeType(fieldDefinition.type)) {
-          const hasPaginationArgument = node.arguments?.some((argument) =>
-            ['first', 'limit', 'last', 'take'].includes(argument.name.value),
-          );
+        const parentType = typeInfo.getParentType();
+        const fieldPath = parentType ? `${parentType.name}.${node.name.value}` : node.name.value;
 
-          if (!hasPaginationArgument) {
-            const parentType = typeInfo.getParentType();
-            const fieldPath = parentType
-              ? `${parentType.name}.${node.name.value}`
-              : node.name.value;
+        // Estimate saving: defaultListMultiplier contributes to unbounded results
+        const fieldCostEntry = breakdown.fieldCosts.find((fc) => fc.path.endsWith(node.name.value));
+        const estimatedSaving = fieldCostEntry ? fieldCostEntry.cost * 0.5 : defaultListMultiplier;
 
-            // Estimate saving: defaultListMultiplier contributes to unbounded results
-            const fieldCostEntry = breakdown.fieldCosts.find((fc) =>
-              fc.path.endsWith(node.name.value),
-            );
-            const estimatedSaving = fieldCostEntry
-              ? fieldCostEntry.cost * 0.5
-              : defaultListMultiplier;
-
-            suggestions.push({
-              estimatedSaving,
-              field: fieldPath,
-              message: `Add \`first: N\` argument to ${fieldPath} to limit results and reduce cost`,
-              severity: 'high',
-              type: SUGGESTION_TYPES.pagination,
-            });
-          }
-        }
+        suggestions.push({
+          estimatedSaving,
+          field: fieldPath,
+          message: `Add \`first: N\` argument to ${fieldPath} to limit results and reduce cost`,
+          severity: 'high',
+          type: SUGGESTION_TYPES.pagination,
+        });
       },
     }),
   );
@@ -235,7 +225,7 @@ export const suggestOptimizations = (
             });
           }
 
-          const isList = fieldDefinition ? isListLikeType(fieldDefinition.type) : false;
+          const isList = Boolean(fieldDefinition && isListLikeType(fieldDefinition.type));
           listParentStack.push(isList || isUnderList);
         },
         leave() {

@@ -3,8 +3,6 @@ import { analyzeForN1 } from '../src/detector/analyzer.js';
 import { ResolverInstrumenter } from '../src/detector/instrumenter.js';
 import type { ResolverCall } from '../src/types/index.js';
 
-type InstrumentedResolver = (...parameters: unknown[]) => Promise<unknown>;
-
 describe('N+1 Detector', () => {
   describe('analyzeForN1', () => {
     it('should detect N+1 pattern with Post.author called 10 times', () => {
@@ -150,6 +148,7 @@ describe('N+1 Detector', () => {
   });
 
   describe('ResolverInstrumenter', () => {
+    type InstrumentedResolver = (...parameters: unknown[]) => Promise<unknown>;
     it('should instrument resolvers and record calls', async () => {
       const instrumenter = new ResolverInstrumenter();
 

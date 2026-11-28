@@ -4,6 +4,7 @@ export const analyzeForN1 = (calls: ResolverCall[], threshold = 3): N1Detection[
   // Group calls by batchKey
   const groups = new Map<string, ResolverCall[]>();
 
+  // eslint-disable-next-line unicorn/prefer-group-by -- The TypeScript library targets ES2022.
   for (const call of calls) {
     const existing = groups.get(call.batchKey) ?? [];
     existing.push(call);
@@ -19,7 +20,7 @@ export const analyzeForN1 = (calls: ResolverCall[], threshold = 3): N1Detection[
 
     // Find the likely parent field by looking at other calls that happened before
     // and had only 1 call (the "1" in N+1)
-    // eslint-disable-next-line @typescript-eslint/no-use-before-define -- The helper follows the exported analysis entry point.
+
     const parentField = findParentField(batchKey, calls, groups);
     const [typeName, fieldName] = batchKey.split('.', 2);
 
@@ -59,17 +60,14 @@ const findParentField = (
   let bestTimestamp = -Infinity;
 
   for (const [key, keyCalls] of groups) {
-    if (key === batchKey) {
+    const isEligible = key !== batchKey && keyCalls.length < targetCalls.length;
+    const maxTimestamp = isEligible ? Math.max(...keyCalls.map((c) => c.timestamp)) : -Infinity;
+    const isBetterCandidate = maxTimestamp <= firstTargetTimestamp && maxTimestamp > bestTimestamp;
+    if (!isBetterCandidate) {
       continue;
     }
-    // The parent field should have fewer calls and happened before
-    if (keyCalls.length < targetCalls.length) {
-      const maxTimestamp = Math.max(...keyCalls.map((c) => c.timestamp));
-      if (maxTimestamp <= firstTargetTimestamp && maxTimestamp > bestTimestamp) {
-        bestTimestamp = maxTimestamp;
-        bestCandidate = key;
-      }
-    }
+    bestTimestamp = maxTimestamp;
+    bestCandidate = key;
   }
 
   return bestCandidate;

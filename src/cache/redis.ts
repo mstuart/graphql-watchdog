@@ -54,14 +54,14 @@ export class RedisCacheBackend implements CacheBackend {
       );
     }
 
-    this.client = this.config.url
-      ? new Redis(this.config.url)
-      : new Redis({
-          db: this.config.db ?? 0,
-          host: this.config.host ?? 'localhost',
-          password: this.config.password,
-          port: this.config.port ?? 6379,
-        });
+    this.client = new Redis(
+      this.config.url || {
+        db: this.config.db ?? 0,
+        host: this.config.host ?? 'localhost',
+        password: this.config.password,
+        port: this.config.port ?? 6379,
+      },
+    );
   }
 
   async disconnect(): Promise<void> {

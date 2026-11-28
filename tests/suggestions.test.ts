@@ -102,10 +102,12 @@ describe('Query Optimization Suggestions', () => {
 
       const pruningSuggestions = suggestions.filter((s) => s.type === 'field-pruning');
       // deeply nested fields with high cost should be flagged
-      if (pruningSuggestions.length > 0) {
-        expect(pruningSuggestions[0].severity).toBe('medium');
-        expect(pruningSuggestions[0].message).toContain('% of query cost');
+      if (pruningSuggestions.length === 0) {
+        return;
       }
+
+      expect(pruningSuggestions[0].severity).toBe('medium');
+      expect(pruningSuggestions[0].message).toContain('% of query cost');
     });
   });
 

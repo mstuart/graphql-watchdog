@@ -36,7 +36,6 @@ const instrumentSchemaResolvers = (schema: GraphQLSchema): void => {
     for (const [fieldName, field] of Object.entries(fields)) {
       const originalResolve = field.resolve;
       if (originalResolve) {
-        // eslint-disable-next-line @typescript-eslint/max-params -- GraphQL resolver signatures have four positional parameters.
         field.resolve = async (source, resolverArguments, context, info) => {
           const calls: ResolverCall[] | undefined = context?._watchdogCalls;
           if (!calls) {
