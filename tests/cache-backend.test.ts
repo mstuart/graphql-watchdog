@@ -75,6 +75,15 @@ describe('CacheBackend', () => {
       expect(keys).toContain('key2');
     });
 
+    it('removes expired entries during a scan, including nonmatching keys', async () => {
+      await backend.set('expired:elsewhere', 'old', 500);
+      await backend.set('keep:one', 'current');
+      vi.advanceTimersByTime(500);
+
+      expect(await backend.keys('keep:*')).toEqual(['keep:one']);
+      expect(await backend.delMany(['expired:elsewhere'])).toBe(0);
+    });
+
     it('should delete multiple keys', async () => {
       await backend.set('a', '1');
       await backend.set('b', '2');

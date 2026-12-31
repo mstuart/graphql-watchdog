@@ -1,10 +1,10 @@
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { Command } from 'commander';
 import { buildSchema, parse } from 'graphql';
 import { analyzeCost } from '../cost/analyzer.js';
 import { formatCostBreakdown } from '../reporter/terminal.js';
 import { formatCostAsJson } from '../reporter/json.js';
+import { findOperationFiles } from './operation-files.js';
 import type { CostConfig } from '../types/index.js';
 
 export const createAnalyzeCommand = (): Command => {
@@ -22,7 +22,7 @@ export const createAnalyzeCommand = (): Command => {
         const schemaSource = readFileSync(options.schema, 'utf-8');
         const schema = buildSchema(schemaSource);
 
-        const files = findFiles(options.operations);
+        const files = findOperationFiles(options.operations);
 
         if (files.length === 0) {
           console.error('No operation files found matching:', options.operations);
@@ -61,50 +61,4 @@ export const createAnalyzeCommand = (): Command => {
         process.exit(1);
       }
     });
-};
-
-const findFiles = (pattern: string): string[] => {
-  if (pattern.includes('*')) {
-    // Convert glob to regex
-    const regexString = pattern
-      .replaceAll('.', '\\.')
-      .replaceAll('**', '___DOUBLE___')
-      .replaceAll('*', '[^/]*')
-      .replaceAll('___DOUBLE___', '.*');
-    const regex = new RegExp(`^${regexString}$`, 'u');
-
-    const results: string[] = [];
-    const readDirectory = (directory: string): string[] => {
-      try {
-        return readdirSync(directory);
-      } catch {
-        return [];
-      }
-    };
-    const readStat = (filePath: string): ReturnType<typeof statSync> | undefined => {
-      try {
-        return statSync(filePath);
-      } catch {
-        return undefined;
-      }
-    };
-    const walk = (directory: string): void => {
-      for (const entry of readDirectory(directory)) {
-        const fullPath = path.join(directory, entry);
-        const stat = readStat(fullPath);
-        if (!stat) {
-          continue;
-        }
-        if (stat.isDirectory()) {
-          walk(fullPath);
-        } else if (regex.test(fullPath)) {
-          results.push(fullPath);
-        }
-      }
-    };
-    walk(process.cwd());
-    return results;
-  }
-
-  return [pattern];
 };

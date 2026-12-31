@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { describe, it, expect, vi } from 'vitest';
 import { createAnalyzeCommand } from '../src/cli/analyze.js';
 import { benchmarkOperation, createBenchmarkCommand } from '../src/cli/benchmark.js';
 
@@ -23,6 +24,41 @@ const fetchGraphqlErrors = async (): Promise<Response> =>
 
 describe('CLI Commands', () => {
   describe('analyze command', () => {
+    it('finds operation files through a relative recursive glob', async () => {
+      const fixture = mkdtempSync('watchdog-cli-');
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {
+        // Capture output without writing to the test runner.
+      });
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {
+        // The exit spy surfaces command failures.
+      });
+      const exit = vi.spyOn(process, 'exit').mockImplementation((code) => {
+        throw new Error(`Unexpected CLI exit ${code}`);
+      });
+      try {
+        mkdirSync(`${fixture}/operations`);
+        mkdirSync(`${fixture}/operations/nested`);
+        writeFileSync(`${fixture}/schema.graphql`, 'type Query { health: Boolean! }');
+        writeFileSync(`${fixture}/operations/direct.graphql`, 'query Direct { health }');
+        writeFileSync(`${fixture}/operations/nested/deep.graphql`, 'query Deep { health }');
+        await createAnalyzeCommand().parseAsync(
+          [
+            '--schema',
+            `${fixture}/schema.graphql`,
+            '--operations',
+            `./${fixture}/operations/**/*.graphql`,
+          ],
+          { from: 'user' },
+        );
+        expect(log).toHaveBeenCalledWith(expect.stringContaining('direct.graphql'));
+        expect(log).toHaveBeenCalledWith(expect.stringContaining('deep.graphql'));
+      } finally {
+        exit.mockRestore();
+        error.mockRestore();
+        log.mockRestore();
+        rmSync(fixture, { recursive: true, force: true });
+      }
+    });
     it('should create analyze command with expected options', () => {
       const command = createAnalyzeCommand();
 
@@ -38,6 +74,23 @@ describe('CLI Commands', () => {
   });
 
   describe('benchmark command', () => {
+    it('rejects bogus iteration counts before issuing a request', async () => {
+      const fetchFunction = vi.fn(async () => new Response('{"data":{"health":true}}'));
+      const checks = [0, -1, 1.5, NaN].map((iterations) =>
+        expect(
+          benchmarkOperation({
+            endpoint: 'https://example.test/graphql',
+            fetchFunction,
+            iterations,
+            operationName: 'Health',
+            source: 'query Health { health }',
+          }),
+        ).rejects.toThrow('Iterations must be a positive safe integer'),
+      );
+
+      await Promise.all(checks);
+      expect(fetchFunction).not.toHaveBeenCalled();
+    });
     it('should create benchmark command with expected options', () => {
       const command = createBenchmarkCommand();
 
