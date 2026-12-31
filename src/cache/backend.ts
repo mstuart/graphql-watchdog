@@ -47,14 +47,11 @@ export class MemoryCacheBackend implements CacheBackend {
   async keys(pattern: string): Promise<string[]> {
     const regex = patternToRegex(pattern);
     const result: string[] = [];
-    for (const key of this.store.keys()) {
-      if (!regex.test(key)) {
-        continue;
-      }
-
-      // Also check expiry
-      const entry = this.store.get(key);
-      if (entry && (entry.expiry === 0 || Date.now() < entry.expiry)) {
+    const now = Date.now();
+    for (const [key, entry] of this.store) {
+      if (entry.expiry > 0 && now >= entry.expiry) {
+        this.store.delete(key);
+      } else if (regex.test(key)) {
         result.push(key);
       }
     }

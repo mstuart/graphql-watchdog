@@ -1,6 +1,6 @@
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { Command } from 'commander';
+import { findOperationFiles } from './operation-files.js';
 
 export interface BenchmarkResult {
   operationName: string;
@@ -42,6 +42,9 @@ export const benchmarkOperation = async (
   options: BenchmarkOperationOptions,
 ): Promise<BenchmarkResult> => {
   const { endpoint, fetchFunction = fetch, iterations, operationName, source } = options;
+  if (!Number.isSafeInteger(iterations) || iterations <= 0) {
+    throw new RangeError('Iterations must be a positive safe integer');
+  }
   const latencies: number[] = [];
 
   for (let index = 0; index < iterations; index += 1) {
@@ -90,7 +93,7 @@ export const createBenchmarkCommand = (): Command => {
       .requiredOption('--endpoint <url>', 'GraphQL endpoint URL')
       .requiredOption('--operations <glob>', 'Glob pattern for .graphql operation files')
       .option('--baseline <file>', 'Baseline JSON file for regression comparison')
-      .option('--iterations <n>', 'Number of iterations per operation', Number.parseInt, 10)
+      .option('--iterations <n>', 'Number of iterations per operation', Number, 10)
       .option('--output <file>', 'Save results to JSON file')
       .option('--threshold <percent>', 'Regression threshold percentage', Number.parseInt, 20)
       // Keep benchmark orchestration at the CLI boundary while measurement remains independently testable.
@@ -104,7 +107,7 @@ export const createBenchmarkCommand = (): Command => {
             process.exit(1);
           }
 
-          const iterations = Number(options.iterations) || 10;
+          const iterations = Number(options.iterations);
           const results: BenchmarkResult[] = [];
 
           for (const file of files) {
@@ -195,49 +198,4 @@ export const createBenchmarkCommand = (): Command => {
 const extractOperationName = (source: string): string | null => {
   const match = /(?:query|mutation|subscription)\s+(?<operationName>\w+)/u.exec(source);
   return match?.groups?.operationName ?? null;
-};
-
-const findOperationFiles = (pattern: string): string[] => {
-  if (pattern.includes('*')) {
-    const regexString = pattern
-      .replaceAll('.', '\\.')
-      .replaceAll('**', '___DOUBLE___')
-      .replaceAll('*', '[^/]*')
-      .replaceAll('___DOUBLE___', '.*');
-    const regex = new RegExp(`^${regexString}$`, 'u');
-
-    const results: string[] = [];
-    const readDirectory = (directory: string): string[] => {
-      try {
-        return readdirSync(directory);
-      } catch {
-        return [];
-      }
-    };
-    const readStat = (filePath: string): ReturnType<typeof statSync> | undefined => {
-      try {
-        return statSync(filePath);
-      } catch {
-        return undefined;
-      }
-    };
-    const walk = (directory: string): void => {
-      for (const entry of readDirectory(directory)) {
-        const fullPath = path.join(directory, entry);
-        const stat = readStat(fullPath);
-        if (!stat) {
-          continue;
-        }
-        if (stat.isDirectory()) {
-          walk(fullPath);
-        } else if (regex.test(fullPath)) {
-          results.push(fullPath);
-        }
-      }
-    };
-    walk(process.cwd());
-    return results;
-  }
-
-  return [pattern];
 };
